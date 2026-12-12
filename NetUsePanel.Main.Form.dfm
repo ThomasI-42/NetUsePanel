@@ -25,20 +25,14 @@ object FormNetUsePanel: TFormNetUsePanel
     Align = alTop
     BevelOuter = bvNone
     Color = 15987699
-    Padding.Right = 20
     ParentBackground = False
     ShowCaption = False
     TabOrder = 0
     object LabelTitle: TLabel
-      AlignWithMargins = True
       Left = 24
-      Top = 0
+      Top = 14
       Width = 147
-      Height = 64
-      Margins.Left = 24
-      Margins.Top = 0
-      Margins.Bottom = 0
-      Align = alLeft
+      Height = 36
       Caption = 'Netzlaufwerke'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 1710618
@@ -46,7 +40,6 @@ object FormNetUsePanel: TFormNetUsePanel
       Font.Name = 'Segoe UI Variable Display'
       Font.Style = [fsBold]
       ParentFont = False
-      Layout = tlCenter
     end
   end
   object ScrollBoxDrives: TScrollBox

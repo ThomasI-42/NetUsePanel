@@ -38,9 +38,14 @@ type
     FPromptLock: TCriticalSection;
     FRunningJobs: Integer;
     FCloseRequested: Boolean;
+    FHeaderButtons: TArray<TControl>;
 
     procedure BuildHeaderButtons;
     procedure CreateHeaderButton(const Caption: string; const Width: Integer; const OnClick: TNotifyEvent);
+    procedure LayoutHeader;
+    function HeaderButtonsWidth: Integer;
+    function LayoutHeaderButtonsInline(const RowHeight: Integer): Integer;
+    function LayoutHeaderButtonsWrapped(const RowHeight: Integer): Integer;
     procedure BuildLogCard;
     procedure RefreshClick(Sender: TObject);
     procedure EditDrivesClick(Sender: TObject);
@@ -52,7 +57,9 @@ type
     procedure BuildDriveControls;
     procedure CreateEmptyStateCard;
     function CreateGroupCard(const GroupIndex: Integer): TFlowPanel;
-    procedure CreateGroupButton(const Card: TCardPanel; const GroupIndex: Integer; const Caption: string; const RightOffset: Integer; const OnClick: TNotifyEvent);
+    procedure CreateGroupButton(const Card: TCardPanel; const GroupIndex: Integer; const Caption: string; const OnClick: TNotifyEvent);
+    procedure GroupCardResize(Sender: TObject);
+    procedure LayoutGroupButtons(const Card: TCardPanel);
     procedure CreateDriveTile(const Parent: TWinControl; const Index: Integer);
     procedure FlowPanelResize(Sender: TObject);
     procedure DriveTileClick(Sender: TObject);
@@ -72,6 +79,7 @@ type
 
   protected
     procedure CreateWnd; override;
+    procedure Resize; override;
   end;
 
 var
@@ -103,9 +111,14 @@ const
   TileHeight         = 104;
   TileGap            = 4;
   GroupButtonWidth   = 112;
+  GroupButtonGap     = 8;
   GroupButtonHeight  = 30;
   GroupButtonTop     = 10;
-  HeaderButtonMargin = 16;
+  HeaderHeight       = 64;
+  HeaderRightMargin  = 20;
+  HeaderButtonHeight = 32;
+  HeaderButtonGap    = 4;
+  HeaderWrapBottom   = 12;
   LogCardHeight      = 150;
   LogCardHeader      = 44;
   EmptyCardHeight    = 160;
@@ -123,6 +136,7 @@ begin
     FConfigFileName := TPath.ChangeExtension(Application.ExeName, ConfigExtension);
 
   BuildHeaderButtons;
+  LayoutHeader;
   BuildLogCard;
   LoadConfig;
 end;
@@ -156,6 +170,13 @@ begin
   DwmSetWindowAttribute(Handle, DWMWA_CAPTION_COLOR, @CaptionColor, SizeOf(CaptionColor));
 end;
 
+procedure TFormNetUsePanel.Resize;
+begin
+  inherited;
+  if Length(FHeaderButtons) > 0 then
+    LayoutHeader;
+end;
+
 procedure TFormNetUsePanel.BuildHeaderButtons;
 begin
   CreateHeaderButton('Aktualisieren', 112, RefreshClick);
@@ -167,14 +188,69 @@ end;
 procedure TFormNetUsePanel.CreateHeaderButton(const Caption: string; const Width: Integer; const OnClick: TNotifyEvent);
 begin
   const Button = TFluentButton.Create(PanelHeader);
-  Button.Parent           := PanelHeader;
-  Button.Left             := PanelHeader.ControlCount * PanelHeader.Width;
-  Button.Align            := alRight;
-  Button.AlignWithMargins := True;
-  Button.Margins.SetBounds(ScaleValue(4), ScaleValue(HeaderButtonMargin), 0, ScaleValue(HeaderButtonMargin));
-  Button.Width            := ScaleValue(Width);
-  Button.Caption          := Caption;
-  Button.OnClick          := OnClick;
+  Button.Parent  := PanelHeader;
+  Button.Width   := ScaleValue(Width);
+  Button.Height  := ScaleValue(HeaderButtonHeight);
+  Button.Caption := Caption;
+  Button.OnClick := OnClick;
+  FHeaderButtons := FHeaderButtons + [Button];
+end;
+
+procedure TFormNetUsePanel.LayoutHeader;
+begin
+  const RowHeight = ScaleValue(HeaderHeight);
+  const TitleLeft = ScaleValue(PageMargin);
+  LabelTitle.SetBounds(TitleLeft, (RowHeight - LabelTitle.Height) div 2, LabelTitle.Width, LabelTitle.Height);
+
+  const InlineWidth = (TitleLeft + LabelTitle.Width + ScaleValue(PageMargin) + HeaderButtonsWidth + ScaleValue(HeaderRightMargin));
+  if InlineWidth <= PanelHeader.ClientWidth then
+    PanelHeader.Height := LayoutHeaderButtonsInline(RowHeight)
+  else
+    PanelHeader.Height := LayoutHeaderButtonsWrapped(RowHeight);
+end;
+
+function TFormNetUsePanel.HeaderButtonsWidth: Integer;
+begin
+  Result := 0;
+  for var Button in FHeaderButtons do
+  begin
+    Inc(Result, Button.Width + ScaleValue(HeaderButtonGap));
+  end;
+  Dec(Result, ScaleValue(HeaderButtonGap));
+end;
+
+function TFormNetUsePanel.LayoutHeaderButtonsInline(const RowHeight: Integer): Integer;
+begin
+  const ButtonHeight = ScaleValue(HeaderButtonHeight);
+  const Top          = (RowHeight - ButtonHeight) div 2;
+  var Left           := PanelHeader.ClientWidth - ScaleValue(HeaderRightMargin) - HeaderButtonsWidth;
+  for var Button in FHeaderButtons do
+  begin
+    Button.SetBounds(Left, Top, Button.Width, ButtonHeight);
+    Inc(Left, Button.Width + ScaleValue(HeaderButtonGap));
+  end;
+  Result := RowHeight;
+end;
+
+function TFormNetUsePanel.LayoutHeaderButtonsWrapped(const RowHeight: Integer): Integer;
+begin
+  const ButtonHeight = ScaleValue(HeaderButtonHeight);
+  const Gap          = ScaleValue(HeaderButtonGap);
+  const RowStart     = ScaleValue(PageMargin);
+  const RowEnd       = PanelHeader.ClientWidth - ScaleValue(HeaderRightMargin);
+  var Left           := RowStart;
+  var Top            := RowHeight - ScaleValue(HeaderWrapBottom);
+  for var Button in FHeaderButtons do
+  begin
+    if (Left > RowStart) and (Left + Button.Width > RowEnd) then
+    begin
+      Left := RowStart;
+      Inc(Top, ButtonHeight + Gap);
+    end;
+    Button.SetBounds(Left, Top, Button.Width, ButtonHeight);
+    Inc(Left, Button.Width + Gap);
+  end;
+  Result := Top + ButtonHeight + ScaleValue(HeaderWrapBottom);
 end;
 
 procedure TFormNetUsePanel.BuildLogCard;
@@ -367,9 +443,10 @@ begin
   Card.Padding.SetBounds(ScaleValue(CardPadding), ScaleValue(CardHeaderHeight), ScaleValue(CardPadding), ScaleValue(CardPadding));
   Card.Caption          := FGroups[GroupIndex];
 
-  const ButtonStep = ScaleValue(GroupButtonWidth + 8);
-  CreateGroupButton(Card, GroupIndex, 'Alle verbinden', ButtonStep * 2, GroupConnectClick);
-  CreateGroupButton(Card, GroupIndex, 'Alle trennen', ButtonStep, GroupDisconnectClick);
+  CreateGroupButton(Card, GroupIndex, 'Alle verbinden', GroupConnectClick);
+  CreateGroupButton(Card, GroupIndex, 'Alle trennen', GroupDisconnectClick);
+  Card.OnResize := GroupCardResize;
+  LayoutGroupButtons(Card);
 
   Result := TFlowPanel.Create(Card);
   Result.Parent           := Card;
@@ -382,18 +459,33 @@ begin
   Result.OnResize         := FlowPanelResize;
 end;
 
-procedure TFormNetUsePanel.CreateGroupButton(const Card: TCardPanel; const GroupIndex: Integer; const Caption: string; const RightOffset: Integer; const OnClick: TNotifyEvent);
+procedure TFormNetUsePanel.CreateGroupButton(const Card: TCardPanel; const GroupIndex: Integer; const Caption: string; const OnClick: TNotifyEvent);
 begin
   const Button = TFluentButton.Create(Card);
   Button.Parent  := Card;
-  Button.SetBounds(Card.ClientWidth - ScaleValue(CardPadding) - RightOffset + ScaleValue(8),
-                   ScaleValue(GroupButtonTop),
-                   ScaleValue(GroupButtonWidth),
-                   ScaleValue(GroupButtonHeight));
-  Button.Anchors := [akTop, akRight];
+  Button.SetBounds(0, ScaleValue(GroupButtonTop), ScaleValue(GroupButtonWidth), ScaleValue(GroupButtonHeight));
   Button.Caption := Caption;
   Button.Tag     := GroupIndex;
   Button.OnClick := OnClick;
+end;
+
+procedure TFormNetUsePanel.GroupCardResize(Sender: TObject);
+begin
+  LayoutGroupButtons(Sender as TCardPanel);
+end;
+
+procedure TFormNetUsePanel.LayoutGroupButtons(const Card: TCardPanel);
+begin
+  var Right := Card.ClientWidth - ScaleValue(CardPadding);
+  for var Index := Card.ControlCount - 1 downto 0 do
+  begin
+    const Control = Card.Controls[Index];
+    if Control is TFluentButton then
+    begin
+      Control.Left := Right - Control.Width;
+      Dec(Right, Control.Width + ScaleValue(GroupButtonGap));
+    end;
+  end;
 end;
 
 procedure TFormNetUsePanel.CreateDriveTile(const Parent: TWinControl; const Index: Integer);
