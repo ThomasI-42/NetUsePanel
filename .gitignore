@@ -1,0 +1,8 @@
+__history/
+__recovery/
+*.dcu
+*.local
+*.identcache
+*.dsk
+Win32/
+Win64/

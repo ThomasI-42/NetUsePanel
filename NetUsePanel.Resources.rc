@@ -1,0 +1,26 @@
+MAINICON ICON "NetUsePanel.ico"
+1 24 "NetUsePanel.manifest"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS 0x4
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080704B0"
+    BEGIN
+      VALUE "FileDescription", "NetUsePanel - Netzlaufwerke verbinden\0"
+      VALUE "FileVersion", "1.0.0.0\0"
+      VALUE "InternalName", "NetUsePanel\0"
+      VALUE "OriginalFilename", "NetUsePanel.exe\0"
+      VALUE "ProductName", "NetUsePanel\0"
+      VALUE "ProductVersion", "1.0.0.0\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0807, 1200
+  END
+END
